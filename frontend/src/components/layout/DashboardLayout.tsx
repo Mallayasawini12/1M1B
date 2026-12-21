@@ -247,10 +247,10 @@ export function DashboardLayout() {
       {sidebarOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="absolute inset-0 bg-navy-950/50 backdrop-blur-[2px]"
+            className="animate-fade-in absolute inset-0 bg-navy-950/50 backdrop-blur-[2px]"
             onClick={() => setSidebarOpen(false)}
           />
-          <aside className="relative z-10 h-full w-64 shadow-2xl">{SidebarContent}</aside>
+          <aside className="animate-drawer-in relative z-10 h-full w-64 shadow-2xl">{SidebarContent}</aside>
         </div>
       )}
 
@@ -282,8 +282,8 @@ export function DashboardLayout() {
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        <main className="flex-1 overflow-y-auto bg-gradient-to-br from-slate-50 via-white to-royal-50/20">
+          <div key={location.pathname} className="animate-page-enter mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
             <Outlet />
           </div>
         </main>
