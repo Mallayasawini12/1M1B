@@ -215,6 +215,37 @@ def extract_ppt_legacy(file_path: Path) -> list[ExtractedPage]:
     return [ExtractedPage(page_number=1, heading="Legacy PPT Content", text=text)]
 
 
+def extract_txt(file_path: Path) -> list[ExtractedPage]:
+    raw = file_path.read_text(encoding="utf-8", errors="replace").strip()
+    if not raw:
+        return [ExtractedPage(page_number=1, heading="Empty Text File", text="No readable text found in this TXT file.")]
+
+    # Split long text files into logical ~2500-char pages on paragraph boundaries
+    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", raw) if p.strip()]
+    pages: list[ExtractedPage] = []
+    buf: list[str] = []
+    buf_len = 0
+    for para in paragraphs:
+        if buf and buf_len + len(para) > 2500:
+            page_text = "\n\n".join(buf)
+            first_line = buf[0].splitlines()[0][:80].strip()
+            heading = first_line if 3 <= len(first_line) <= 80 else f"Section {len(pages) + 1}"
+            pages.append(ExtractedPage(page_number=len(pages) + 1, heading=heading, text=page_text))
+            buf = [para]
+            buf_len = len(para)
+        else:
+            buf.append(para)
+            buf_len += len(para) + 2
+
+    if buf:
+        page_text = "\n\n".join(buf)
+        first_line = buf[0].splitlines()[0][:80].strip()
+        heading = first_line if 3 <= len(first_line) <= 80 else f"Section {len(pages) + 1}"
+        pages.append(ExtractedPage(page_number=len(pages) + 1, heading=heading, text=page_text))
+
+    return pages
+
+
 def parse_document(file_path: Path, file_type: str, user_settings: Any = None) -> list[ExtractedPage]:
     ft = file_type.lower().lstrip(".")
     if ft == "pdf":
@@ -225,6 +256,8 @@ def parse_document(file_path: Path, file_type: str, user_settings: Any = None) -
         return extract_pptx(file_path)
     if ft == "ppt":
         return extract_ppt_legacy(file_path)
+    if ft == "txt":
+        return extract_txt(file_path)
     raise ValueError(f"Unsupported file type: {file_type}")
 
 

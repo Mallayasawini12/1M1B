@@ -437,7 +437,7 @@ export function ChatPage() {
             <input
               ref={fileInputRef}
               type="file"
-              accept=".pdf,.docx,.pptx,.ppt"
+              accept=".pdf,.docx,.pptx,.ppt,.txt"
               className="hidden"
               onChange={(e) => handleInlineUpload(e.target.files)}
             />

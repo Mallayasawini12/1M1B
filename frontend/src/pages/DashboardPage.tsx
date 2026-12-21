@@ -23,7 +23,7 @@ import { Badge } from '../components/ui/Badge'
 import { Modal } from '../components/ui/Modal'
 
 const QUICK_TOOLS = [
-  { to: '/documents', label: 'Upload Documents', desc: 'PDF, PPT, PPTX, DOCX', icon: Upload, color: 'bg-royal-50 text-royal-600' },
+  { to: '/documents', label: 'Upload Documents', desc: 'PDF, PPT, PPTX, DOCX, TXT', icon: Upload, color: 'bg-royal-50 text-royal-600' },
   { to: '/chat', label: 'AI Chat Assistant', desc: 'Cited RAG answers', icon: MessageSquareText, color: 'bg-navy-50 text-navy-800' },
   { to: '/summarizer', label: 'Smart Summarizer', desc: 'Short & detailed notes', icon: FileText, color: 'bg-emerald-50 text-emerald-700' },
   { to: '/questions', label: 'Question Generator', desc: '2, 5 & 10-mark banks', icon: HelpCircle, color: 'bg-amber-50 text-amber-700' },

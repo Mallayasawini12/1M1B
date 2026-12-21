@@ -76,7 +76,7 @@ from app.schemas import (
 )
 from app.security import create_access_token, get_current_user, hash_password, verify_password
 
-ALLOWED_EXTENSIONS = {"pdf", "docx", "pptx", "ppt"}
+ALLOWED_EXTENSIONS = {"pdf", "docx", "pptx", "ppt", "txt"}
 
 
 def _log_activity(db: Session, user_id: int, action_type: str, title: str, detail: str = "") -> None:
@@ -511,7 +511,7 @@ async def upload_document(
     if ext not in ALLOWED_EXTENSIONS:
         raise HTTPException(
             status_code=400,
-            detail=f"Unsupported file format '.{ext}'. Allowed formats: PDF, DOCX, PPTX, PPT.",
+            detail=f"Unsupported file format '.{ext}'. Allowed formats: PDF, DOCX, PPTX, PPT, TXT.",
         )
 
     raw_bytes = await file.read()

@@ -59,13 +59,13 @@ export function DocumentsPage() {
   const handleFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return
     setUploading(true)
-    const allowed = ['pdf', 'docx', 'pptx', 'ppt']
+    const allowed = ['pdf', 'docx', 'pptx', 'ppt', 'txt']
     let successCount = 0
 
     for (const file of Array.from(files)) {
       const ext = file.name.split('.').pop()?.toLowerCase() || ''
       if (!allowed.includes(ext)) {
-        showToast(`Unsupported file: ${file.name}. Use PDF, DOC/DOCX, PPT, or PPTX.`, 'error')
+        showToast(`Unsupported file: ${file.name}. Use PDF, DOC/DOCX, PPT, PPTX, or TXT.`, 'error')
         continue
       }
       try {
@@ -138,6 +138,7 @@ export function DocumentsPage() {
     if (f === 'pdf') return <Badge variant="red">PDF</Badge>
     if (f === 'docx') return <Badge variant="blue">DOCX</Badge>
     if (f === 'pptx' || f === 'ppt') return <Badge variant="amber">{f.toUpperCase()}</Badge>
+    if (f === 'txt') return <Badge variant="green">TXT</Badge>
     return <Badge>{f.toUpperCase()}</Badge>
   }
 
@@ -193,7 +194,7 @@ export function DocumentsPage() {
             ref={fileInputRef}
             type="file"
             multiple
-            accept=".pdf,.ppt,.pptx,.docx"
+            accept=".pdf,.ppt,.pptx,.docx,.txt"
             onChange={(e) => handleFiles(e.target.files)}
             className="hidden"
           />
@@ -204,7 +205,7 @@ export function DocumentsPage() {
             {uploading ? 'Parsing & indexing document into vector store...' : 'Drag & drop files here, or click to browse'}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Supports PDF, PPT, PPTX, and DOCX · Up to 25 MB per file
+            Supports PDF, PPT, PPTX, DOCX, and TXT · Up to 25 MB per file
           </p>
         </div>
       </div>
@@ -222,7 +223,7 @@ export function DocumentsPage() {
           />
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {['all', 'pdf', 'docx', 'pptx', 'ppt'].map((ft) => (
+          {['all', 'pdf', 'docx', 'pptx', 'ppt', 'txt'].map((ft) => (
             <button
               key={ft}
               onClick={() => setTypeFilter(ft)}
