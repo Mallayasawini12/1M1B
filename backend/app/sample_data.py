@@ -3,7 +3,10 @@ from pathlib import Path
 import json
 import shutil
 
-import pymupdf as fitz
+try:
+    import pymupdf as fitz  # type: ignore
+except ImportError:
+    fitz = None  # type: ignore
 from docx import Document as DocxDocument
 from pptx import Presentation
 from pptx.util import Inches, Pt
@@ -161,7 +164,7 @@ def ensure_sample_files_on_disk() -> list[tuple[Path, str, str]]:
     db_docx = SAMPLE_DIR / "Database_Management_Systems.docx"
     os_pptx = SAMPLE_DIR / "Operating_Systems_Concepts.pptx"
 
-    if not ml_pdf.exists():
+    if not ml_pdf.exists() and fitz is not None:
         _create_ml_pdf(ml_pdf)
     if not db_docx.exists():
         _create_dbms_docx(db_docx)
@@ -169,9 +172,13 @@ def ensure_sample_files_on_disk() -> list[tuple[Path, str, str]]:
         _create_os_pptx(os_pptx)
 
     return [
-        (ml_pdf, "pdf", "Machine Learning"),
-        (db_docx, "docx", "Database Systems"),
-        (os_pptx, "pptx", "Operating Systems"),
+        item
+        for item in [
+            (ml_pdf, "pdf", "Machine Learning") if ml_pdf.exists() else None,
+            (db_docx, "docx", "Database Systems") if db_docx.exists() else None,
+            (os_pptx, "pptx", "Operating Systems") if os_pptx.exists() else None,
+        ]
+        if item is not None
     ]
 
 

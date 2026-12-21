@@ -7,7 +7,10 @@ import tempfile
 from pathlib import Path
 from typing import Any, Optional
 
-import pymupdf
+try:
+    import pymupdf  # type: ignore
+except ImportError:
+    pymupdf = None  # type: ignore
 
 from app.config import settings
 
@@ -246,6 +249,8 @@ def ocr_pdf_pages(
     (handles both printed scans AND handwritten notes). Otherwise falls back to
     local native Windows OCR with a strict readability quality gate.
     """
+    if pymupdf is None:
+        raise ValueError("Scanned PDF OCR requires PyMuPDF, which is not available in this serverless environment.")
     if not page_numbers:
         return {}
 

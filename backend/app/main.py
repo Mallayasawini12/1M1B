@@ -151,7 +151,7 @@ def health():
         "app": settings.APP_NAME,
         "version": settings.APP_VERSION,
         "vector_store": "FAISS (IndexFlatIP + Hybrid Reranker)",
-        "indexed_chunks": rag_store.index.ntotal,
+        "indexed_chunks": rag_store.index.ntotal if rag_store.index is not None else len(rag_store.metadata),
         "database": "SQLite (PostgreSQL/Supabase compatible)"
         if settings.DATABASE_URL.startswith("sqlite")
         else "PostgreSQL",
