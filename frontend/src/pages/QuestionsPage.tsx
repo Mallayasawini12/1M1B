@@ -10,7 +10,7 @@ import {
 } from 'lucide-react'
 import { api } from '../lib/api'
 import { useToast } from '../context/ToastContext'
-import { downloadTextFile, formatRelativeTime } from '../lib/utils'
+import { downloadPdfFile, formatRelativeTime } from '../lib/utils'
 import type { QuestionBank, StudyDocument } from '../types'
 import { Badge } from '../components/ui/Badge'
 import { EmptyState } from '../components/ui/EmptyState'
@@ -117,8 +117,13 @@ export function QuestionsPage() {
         })
       }
     })
-    downloadTextFile(`${activeBank.document_name}_exam_questions.md`, lines.join('\n'))
-    showToast('Question paper exported')
+    downloadPdfFile(
+      `${activeBank.document_name}_exam_questions.pdf`,
+      activeBank.title,
+      lines.join('\n'),
+      `Source: ${activeBank.document_name}`,
+    )
+    showToast('Question paper exported as PDF')
   }
 
   if (loading) {

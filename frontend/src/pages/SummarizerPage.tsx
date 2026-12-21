@@ -10,7 +10,7 @@ import {
 } from 'lucide-react'
 import { api } from '../lib/api'
 import { useToast } from '../context/ToastContext'
-import { downloadTextFile, formatRelativeTime } from '../lib/utils'
+import { downloadPdfFile, formatRelativeTime } from '../lib/utils'
 import type { StudyDocument, SummaryItem } from '../types'
 import { Badge } from '../components/ui/Badge'
 import { EmptyState } from '../components/ui/EmptyState'
@@ -96,8 +96,13 @@ export function SummarizerPage() {
   const handleDownload = () => {
     if (!activeSummary) return
     const safeName = activeSummary.title.replace(/[^a-zA-Z0-9_-]+/g, '_')
-    downloadTextFile(`${safeName}_${activeSummary.mode}_summary.md`, activeSummary.markdown_text)
-    showToast('Summary downloaded')
+    downloadPdfFile(
+      `${safeName}_${activeSummary.mode}_summary.pdf`,
+      activeSummary.title,
+      activeSummary.markdown_text,
+      `Sources: ${activeSummary.document_names} • Mode: ${activeSummary.mode}`,
+    )
+    showToast('Summary downloaded as PDF')
   }
 
   if (loading) {
@@ -262,7 +267,7 @@ export function SummarizerPage() {
                   </button>
                   <button onClick={handleDownload} className="btn-navy px-3 py-1.5 text-xs">
                     <Download className="h-3.5 w-3.5" />
-                    Download .md
+                    Download PDF
                   </button>
                 </div>
               </div>

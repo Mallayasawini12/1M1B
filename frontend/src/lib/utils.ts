@@ -1,3 +1,5 @@
+import { jsPDF } from 'jspdf'
+
 export function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return '0 B'
   const units = ['B', 'KB', 'MB', 'GB']
@@ -42,6 +44,122 @@ export function downloadTextFile(filename: string, content: string, mime = 'text
   a.click()
   a.remove()
   URL.revokeObjectURL(url)
+}
+
+export function downloadPdfFile(filename: string, title: string, markdownContent: string, subtitle?: string) {
+  const doc = new jsPDF({ unit: 'pt', format: 'a4' })
+  const pageWidth = doc.internal.pageSize.getWidth()
+  const pageHeight = doc.internal.pageSize.getHeight()
+  const margin = 48
+  const maxWidth = pageWidth - margin * 2
+  let y = 52
+
+  const ensureSpace = (needed: number) => {
+    if (y + needed > pageHeight - 52) {
+      doc.addPage()
+      y = 52
+    }
+  }
+
+  // Title
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(17)
+  doc.setTextColor(11, 23, 48)
+  const titleLines = doc.splitTextToSize(title, maxWidth) as string[]
+  ensureSpace(titleLines.length * 22 + 12)
+  doc.text(titleLines, margin, y)
+  y += titleLines.length * 22
+
+  if (subtitle) {
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(9.5)
+    doc.setTextColor(100, 116, 139)
+    const subLines = doc.splitTextToSize(subtitle, maxWidth) as string[]
+    ensureSpace(subLines.length * 14 + 8)
+    doc.text(subLines, margin, y)
+    y += subLines.length * 14 + 4
+  }
+
+  doc.setDrawColor(226, 232, 240)
+  doc.line(margin, y, pageWidth - margin, y)
+  y += 18
+
+  const stripInlineMd = (s: string) =>
+    s
+      .replace(/\*\*(.+?)\*\*/g, '$1')
+      .replace(/\*(.+?)\*/g, '$1')
+      .replace(/`(.+?)`/g, '$1')
+
+  for (const rawLine of markdownContent.split('\n')) {
+    const line = rawLine.trimEnd()
+    if (!line.trim()) {
+      y += 8
+      continue
+    }
+
+    if (line.startsWith('### ')) {
+      const text = stripInlineMd(line.slice(4).trim())
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(11.5)
+      doc.setTextColor(37, 99, 235)
+      const wrapped = doc.splitTextToSize(text, maxWidth) as string[]
+      ensureSpace(wrapped.length * 16 + 10)
+      y += 6
+      doc.text(wrapped, margin, y)
+      y += wrapped.length * 16 + 4
+    } else if (line.startsWith('## ')) {
+      const text = stripInlineMd(line.slice(3).trim())
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(13)
+      doc.setTextColor(11, 23, 48)
+      const wrapped = doc.splitTextToSize(text, maxWidth) as string[]
+      ensureSpace(wrapped.length * 18 + 12)
+      y += 8
+      doc.text(wrapped, margin, y)
+      y += wrapped.length * 18 + 4
+    } else if (line.startsWith('# ')) {
+      const text = stripInlineMd(line.slice(2).trim())
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(14.5)
+      doc.setTextColor(11, 23, 48)
+      const wrapped = doc.splitTextToSize(text, maxWidth) as string[]
+      ensureSpace(wrapped.length * 20 + 12)
+      y += 8
+      doc.text(wrapped, margin, y)
+      y += wrapped.length * 20 + 6
+    } else if (/^\s*[-*]\s+/.test(line)) {
+      const text = stripInlineMd(line.replace(/^\s*[-*]\s+/, ''))
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(10.5)
+      doc.setTextColor(30, 41, 59)
+      const wrapped = doc.splitTextToSize(`•  ${text}`, maxWidth - 10) as string[]
+      ensureSpace(wrapped.length * 15 + 4)
+      doc.text(wrapped, margin + 8, y)
+      y += wrapped.length * 15 + 3
+    } else {
+      const text = stripInlineMd(line.trim())
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(10.5)
+      doc.setTextColor(30, 41, 59)
+      const wrapped = doc.splitTextToSize(text, maxWidth) as string[]
+      ensureSpace(wrapped.length * 15 + 4)
+      doc.text(wrapped, margin, y)
+      y += wrapped.length * 15 + 4
+    }
+  }
+
+  const totalPages = doc.getNumberOfPages()
+  for (let p = 1; p <= totalPages; p++) {
+    doc.setPage(p)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(8.5)
+    doc.setTextColor(148, 163, 184)
+    doc.text(`EduGuide AI • Page ${p} of ${totalPages}`, pageWidth - margin, pageHeight - 24, {
+      align: 'right',
+    })
+  }
+
+  doc.save(filename.toLowerCase().endsWith('.pdf') ? filename : `${filename}.pdf`)
 }
 
 export function cn(...classes: Array<string | false | null | undefined>): string {
