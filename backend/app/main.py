@@ -209,6 +209,14 @@ def update_profile(
 ):
     if payload.full_name is not None:
         current_user.full_name = payload.full_name.strip()
+    if payload.email is not None:
+        new_email = payload.email.strip().lower()
+        if "@" not in new_email or "." not in new_email.split("@")[-1]:
+            raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+        existing = db.query(User).filter(User.email == new_email, User.id != current_user.id).first()
+        if existing:
+            raise HTTPException(status_code=400, detail="An account with this email already exists.")
+        current_user.email = new_email
     if payload.major is not None:
         current_user.major = payload.major.strip()
     if payload.year_of_study is not None:

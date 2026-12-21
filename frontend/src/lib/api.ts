@@ -79,7 +79,7 @@ export const api = {
   login: (payload: { email: string; password: string }) =>
     request<AuthResponse>('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
   me: () => request<User>('/auth/me'),
-  updateProfile: (payload: Partial<Pick<User, 'full_name' | 'major' | 'year_of_study'>>) =>
+  updateProfile: (payload: Partial<Pick<User, 'full_name' | 'email' | 'major' | 'year_of_study'>>) =>
     request<User>('/auth/profile', { method: 'PUT', body: JSON.stringify(payload) }),
   uploadAvatar: (file: File) => {
     const fd = new FormData()

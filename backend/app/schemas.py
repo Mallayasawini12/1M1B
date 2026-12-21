@@ -20,6 +20,7 @@ class LoginRequest(BaseModel):
 
 class ProfileUpdateRequest(BaseModel):
     full_name: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    email: Optional[str] = Field(default=None, min_length=5, max_length=255)
     major: Optional[str] = Field(default=None, max_length=120)
     year_of_study: Optional[str] = Field(default=None, max_length=60)
 
