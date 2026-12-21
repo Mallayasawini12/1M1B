@@ -12,7 +12,6 @@ export function SettingsPage() {
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
 
   const [fullName, setFullName] = useState(user?.full_name || '')
-  const [email, setEmail] = useState(user?.email || '')
   const [major, setMajor] = useState(user?.major || '')
   const [yearOfStudy, setYearOfStudy] = useState(user?.year_of_study || '')
 
@@ -86,7 +85,7 @@ export function SettingsPage() {
     e.preventDefault()
     setSavingProfile(true)
     try {
-      await api.updateProfile({ full_name: fullName, email, major, year_of_study: yearOfStudy })
+      await api.updateProfile({ full_name: fullName, major, year_of_study: yearOfStudy })
       await refreshUser()
       showToast('Profile updated')
     } catch (err) {
@@ -214,13 +213,7 @@ export function SettingsPage() {
           </div>
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-slate-700">Email Address</label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="input-field"
-              required
-            />
+            <input type="email" value={user?.email || ''} disabled className="input-field bg-slate-50 text-slate-500" />
           </div>
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-slate-700">Major / Department</label>
