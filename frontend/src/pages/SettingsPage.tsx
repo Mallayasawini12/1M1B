@@ -1,10 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Camera, Database, Loader2, Save, ShieldCheck, Trash2, User as UserIcon } from 'lucide-react'
+import { Camera, Loader2, Save, Trash2, User as UserIcon } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import type { UserSettingsData } from '../types'
-import { Badge } from '../components/ui/Badge'
 
 export function SettingsPage() {
   const { user, refreshUser } = useAuth()
@@ -134,25 +133,6 @@ export function SettingsPage() {
         <p className="mt-1 text-sm text-slate-500">
           Manage your student profile, LLM provider configuration, RAG retrieval settings, and exam target dates.
         </p>
-      </div>
-
-      {/* System Status Banner */}
-      <div className="surface-card flex flex-wrap items-center justify-between gap-4 bg-slate-50/70 p-5">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-navy-900 text-white">
-            <Database className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-sm font-semibold text-navy-900">Backend Infrastructure Status</p>
-            <p className="text-xs text-slate-500">
-              Vector Store: {settings?.vector_store_engine} · Database: {settings?.database_engine}
-            </p>
-          </div>
-        </div>
-        <Badge variant="green">
-          <ShieldCheck className="h-3.5 w-3.5" />
-          Operational
-        </Badge>
       </div>
 
       {/* Profile Form */}
