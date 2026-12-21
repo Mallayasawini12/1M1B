@@ -25,7 +25,6 @@ export function QuestionsPage() {
   const [c2, setC2] = useState(4)
   const [c5, setC5] = useState(3)
   const [c10, setC10] = useState(2)
-  const [difficulty, setDifficulty] = useState('mixed')
 
   const [markFilter, setMarkFilter] = useState<number | 'all'>('all')
   const [diffFilter, setDiffFilter] = useState('all')
@@ -69,7 +68,7 @@ export function QuestionsPage() {
         count_2_mark: c2,
         count_5_mark: c5,
         count_10_mark: c10,
-        difficulty,
+        difficulty: 'mixed',
       })
       setBanks((prev) => [bank, ...prev])
       setActiveBank(bank)
@@ -206,20 +205,6 @@ export function QuestionsPage() {
                   className="input-field px-2.5 py-2 text-center"
                 />
               </div>
-            </div>
-
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-700">Difficulty Level</label>
-              <select
-                value={difficulty}
-                onChange={(e) => setDifficulty(e.target.value)}
-                className="input-field"
-              >
-                <option value="mixed">Mixed (Recommended for Exams)</option>
-                <option value="easy">Easy (Recall &amp; Definitions)</option>
-                <option value="medium">Medium (Conceptual &amp; Applied)</option>
-                <option value="hard">Hard (Analytical &amp; Synthesis)</option>
-              </select>
             </div>
 
             <button
