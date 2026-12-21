@@ -79,6 +79,12 @@ class DocumentChunkResponse(BaseModel):
     content: str
 
 
+class CreateTextDocumentRequest(BaseModel):
+    title: str = Field(default="Pasted Notes", max_length=120)
+    content: str = Field(..., min_length=10, max_length=500000)
+    subject: str = Field(default="General Studies", max_length=120)
+
+
 class DocumentResponse(BaseModel):
     id: int
     filename: str

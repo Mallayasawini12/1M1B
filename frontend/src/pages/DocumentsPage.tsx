@@ -32,6 +32,10 @@ export function DocumentsPage() {
   const [typeFilter, setTypeFilter] = useState('all')
   const [subject, setSubject] = useState('Computer Science')
   const [loadingSamples, setLoadingSamples] = useState(false)
+  const [inputMode, setInputMode] = useState<'file' | 'text'>('file')
+  const [textTitle, setTextTitle] = useState('')
+  const [textContent, setTextContent] = useState('')
+  const [savingText, setSavingText] = useState(false)
 
   const [previewDoc, setPreviewDoc] = useState<DocumentDetail | null>(null)
   const [previewLoading, setPreviewLoading] = useState(false)
@@ -133,6 +137,30 @@ export function DocumentsPage() {
     }
   }
 
+  const handleSaveText = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (textContent.trim().length < 10) {
+      showToast('Please enter at least 10 characters of text.', 'error')
+      return
+    }
+    setSavingText(true)
+    try {
+      await api.createTextDocument({
+        title: textTitle.trim() || 'Pasted Notes',
+        content: textContent.trim(),
+        subject: subject.trim() || 'General Studies',
+      })
+      showToast('Text saved and indexed into FAISS!')
+      setTextTitle('')
+      setTextContent('')
+      await fetchDocs()
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to save text', 'error')
+    } finally {
+      setSavingText(false)
+    }
+  }
+
   const getFileBadge = (ft: string) => {
     const f = ft.toLowerCase()
     if (f === 'pdf') return <Badge variant="red">PDF</Badge>
@@ -160,10 +188,32 @@ export function DocumentsPage() {
         )}
       </div>
 
-      {/* Drag & Drop Upload Zone */}
+      {/* Upload / Paste Text Zone */}
       <div className="surface-card p-6">
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm font-semibold text-navy-900">Upload Study Material</p>
+          <div className="flex items-center gap-3">
+            <p className="text-sm font-semibold text-navy-900">Add Study Material</p>
+            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+              <button
+                type="button"
+                onClick={() => setInputMode('file')}
+                className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
+                  inputMode === 'file' ? 'bg-navy-900 text-white shadow-sm' : 'text-slate-600 hover:text-navy-900'
+                }`}
+              >
+                Upload File
+              </button>
+              <button
+                type="button"
+                onClick={() => setInputMode('text')}
+                className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
+                  inputMode === 'text' ? 'bg-navy-900 text-white shadow-sm' : 'text-slate-600 hover:text-navy-900'
+                }`}
+              >
+                Paste / Type Text
+              </button>
+            </div>
+          </div>
           <div className="flex items-center gap-2">
             <label className="text-xs font-medium text-slate-500">Subject Tag:</label>
             <input
@@ -176,38 +226,76 @@ export function DocumentsPage() {
           </div>
         </div>
 
-        <div
-          onDragOver={(e) => {
-            e.preventDefault()
-            setDragActive(true)
-          }}
-          onDragLeave={() => setDragActive(false)}
-          onDrop={handleDrop}
-          onClick={() => !uploading && fileInputRef.current?.click()}
-          className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-10 text-center transition-all ${
-            dragActive
-              ? 'border-royal-500 bg-royal-50/70'
-              : 'border-slate-200 bg-slate-50/50 hover:border-royal-300 hover:bg-royal-50/30'
-          }`}
-        >
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            accept=".pdf,.ppt,.pptx,.docx,.txt"
-            onChange={(e) => handleFiles(e.target.files)}
-            className="hidden"
-          />
-          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-white text-royal-600 shadow-sm ring-1 ring-slate-200">
-            {uploading ? <Loader2 className="h-6 w-6 animate-spin" /> : <FileUp className="h-6 w-6" />}
+        {inputMode === 'text' ? (
+          <form onSubmit={handleSaveText} className="space-y-3">
+            <input
+              type="text"
+              value={textTitle}
+              onChange={(e) => setTextTitle(e.target.value)}
+              placeholder="Note title (e.g., DBMS Normalization Notes)"
+              className="input-field"
+            />
+            <textarea
+              rows={7}
+              value={textContent}
+              onChange={(e) => setTextContent(e.target.value)}
+              placeholder="Paste or type your study notes, code, or text here..."
+              className="input-field resize-y font-sans text-sm"
+              required
+            />
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-slate-500">
+                {textContent.trim() ? `${textContent.trim().split(/\s+/).length} words` : 'Minimum 10 characters'}
+              </span>
+              <button type="submit" disabled={savingText || textContent.trim().length < 10} className="btn-primary">
+                {savingText ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Indexing Text...
+                  </>
+                ) : (
+                  <>
+                    <FileText className="h-4 w-4" />
+                    Save &amp; Index Text
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div
+            onDragOver={(e) => {
+              e.preventDefault()
+              setDragActive(true)
+            }}
+            onDragLeave={() => setDragActive(false)}
+            onDrop={handleDrop}
+            onClick={() => !uploading && fileInputRef.current?.click()}
+            className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-10 text-center transition-all ${
+              dragActive
+                ? 'border-royal-500 bg-royal-50/70'
+                : 'border-slate-200 bg-slate-50/50 hover:border-royal-300 hover:bg-royal-50/30'
+            }`}
+          >
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept=".pdf,.ppt,.pptx,.docx,.txt"
+              onChange={(e) => handleFiles(e.target.files)}
+              className="hidden"
+            />
+            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-white text-royal-600 shadow-sm ring-1 ring-slate-200">
+              {uploading ? <Loader2 className="h-6 w-6 animate-spin" /> : <FileUp className="h-6 w-6" />}
+            </div>
+            <p className="text-sm font-semibold text-navy-900">
+              {uploading ? 'Parsing & indexing document into vector store...' : 'Drag & drop files here, or click to browse'}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              Supports PDF, PPT, PPTX, DOCX, and TXT · Up to 25 MB per file
+            </p>
           </div>
-          <p className="text-sm font-semibold text-navy-900">
-            {uploading ? 'Parsing & indexing document into vector store...' : 'Drag & drop files here, or click to browse'}
-          </p>
-          <p className="mt-1 text-xs text-slate-500">
-            Supports PDF, PPT, PPTX, DOCX, and TXT · Up to 25 MB per file
-          </p>
-        </div>
+        )}
       </div>
 
       {/* Search & Filters */}
@@ -226,7 +314,11 @@ export function DocumentsPage() {
           {['all', 'pdf', 'docx', 'pptx', 'ppt', 'txt'].map((ft) => (
             <button
               key={ft}
-              onClick={() => setTypeFilter(ft)}
+              onClick={() => {
+                setTypeFilter(ft)
+                if (ft === 'txt') setInputMode('text')
+                else if (ft !== 'all') setInputMode('file')
+              }}
               className={`rounded-lg border px-3 py-1.5 text-xs font-semibold uppercase transition-colors ${
                 typeFilter === ft
                   ? 'border-navy-900 bg-navy-900 text-white'

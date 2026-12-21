@@ -55,6 +55,7 @@ from app.schemas import (
     ConversationResponse,
     CreateConversationRequest,
     CreateTaskRequest,
+    CreateTextDocumentRequest,
     DocumentDetailResponse,
     DocumentResponse,
     GenerateQuestionsRequest,
@@ -607,6 +608,86 @@ async def upload_document(
             status_code=500,
             detail=f"Failed to parse and index '{clean_name}': {exc}",
         )
+
+
+@app.post("/api/documents/text", response_model=DocumentResponse, status_code=status.HTTP_201_CREATED)
+def create_text_document(
+    payload: CreateTextDocumentRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    raw_text = payload.content.strip()
+    if len(raw_text) < 10:
+        raise HTTPException(status_code=400, detail="Please enter at least 10 characters of text.")
+
+    base_title = _sanitize_filename(payload.title.strip() or "Pasted_Notes")
+    clean_name = base_title if base_title.lower().endswith(".txt") else f"{base_title}.txt"
+    raw_bytes = raw_text.encode("utf-8")
+
+    stored_name = f"u{current_user.id}_{uuid.uuid4().hex[:10]}_{clean_name}"
+    dest_path = UPLOAD_DIR / stored_name
+    dest_path.write_bytes(raw_bytes)
+
+    doc = Document(
+        user_id=current_user.id,
+        filename=clean_name,
+        stored_filename=stored_name,
+        file_type="txt",
+        file_size=len(raw_bytes),
+        status="processing",
+        subject=payload.subject.strip() or "General Studies",
+    )
+    db.add(doc)
+    db.flush()
+
+    try:
+        pages = parse_document(dest_path, "txt")
+        chunks = chunk_pages(
+            pages,
+            chunk_size=settings.RAG_CHUNK_SIZE,
+            overlap=settings.RAG_CHUNK_OVERLAP,
+        )
+        doc.page_count = len(pages)
+        doc.chunk_count = len(chunks)
+        doc.word_count = sum(len(p.text.split()) for p in pages)
+        doc.status = "ready"
+
+        chunk_dicts = []
+        for c in chunks:
+            db.add(
+                DocumentChunk(
+                    document_id=doc.id,
+                    chunk_index=c.chunk_index,
+                    page_number=c.page_number,
+                    heading=c.heading,
+                    content=c.content,
+                )
+            )
+            chunk_dicts.append(
+                {
+                    "chunk_index": c.chunk_index,
+                    "page_number": c.page_number,
+                    "heading": c.heading,
+                    "content": c.content,
+                }
+            )
+
+        rag_store.add_document_chunks(current_user.id, doc.id, doc.filename, chunk_dicts)
+        _log_activity(
+            db,
+            current_user.id,
+            "upload",
+            f"Saved text {doc.filename}",
+            f"{doc.page_count} pages • {doc.chunk_count} indexed chunks",
+        )
+        db.commit()
+        db.refresh(doc)
+        return DocumentResponse.model_validate(doc)
+    except Exception as exc:
+        doc.status = "error"
+        doc.error_message = str(exc)[:400]
+        db.commit()
+        raise HTTPException(status_code=500, detail=f"Failed to index text '{clean_name}': {exc}")
 
 
 @app.post("/api/documents/load-samples", response_model=list[DocumentResponse])

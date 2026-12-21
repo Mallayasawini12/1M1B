@@ -110,6 +110,11 @@ export const api = {
     fd.append('subject', subject)
     return request<StudyDocument>('/documents/upload', { method: 'POST', body: fd })
   },
+  createTextDocument: (payload: { title: string; content: string; subject?: string }) =>
+    request<StudyDocument>('/documents/text', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   loadSampleDocuments: () => request<StudyDocument[]>('/documents/load-samples', { method: 'POST' }),
   getDocumentDetail: (id: number) => request<DocumentDetail>(`/documents/${id}`),
   downloadDocument: async (id: number, filename: string) => {
