@@ -1,11 +1,19 @@
 import os
+import shutil
 from pathlib import Path
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
-DATA_DIR = BASE_DIR / "data"
+_BUNDLED_DATA_DIR = BASE_DIR / "data"
+if os.getenv("VERCEL"):
+    DATA_DIR = Path("/tmp/eduguide_data")
+    if not DATA_DIR.exists() and _BUNDLED_DATA_DIR.exists():
+        shutil.copytree(_BUNDLED_DATA_DIR, DATA_DIR, dirs_exist_ok=True)
+else:
+    DATA_DIR = _BUNDLED_DATA_DIR
+
 UPLOAD_DIR = DATA_DIR / "uploads"
 AVATAR_DIR = DATA_DIR / "avatars"
 VECTOR_DIR = DATA_DIR / "vectorstore"
