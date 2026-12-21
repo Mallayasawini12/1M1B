@@ -283,7 +283,7 @@ class FaissRAGStore:
         top_k: int = 5,
         document_ids: Optional[list[int]] = None,
     ) -> list[dict[str, Any]]:
-        if self.index.ntotal == 0 or not self.metadata:
+        if (_HAS_FAISS and (self.index is None or self.index.ntotal == 0)) or not self.metadata:
             return []
 
         allowed_docs = set(document_ids) if document_ids else None

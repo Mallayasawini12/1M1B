@@ -256,7 +256,7 @@ def seed_demo_account(db: Session) -> None:
     existing = db.query(User).filter(User.email == demo_email).first()
     if existing:
         # Ensure FAISS index contains demo user's docs on restarts
-        if rag_store.index.ntotal == 0:
+        if (rag_store.index is not None and rag_store.index.ntotal == 0) or not rag_store.metadata:
             for d in db.query(Document).filter(Document.user_id == existing.id).all():
                 chunks = [
                     {
