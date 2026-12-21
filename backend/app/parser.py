@@ -3,7 +3,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import pymupdf  # PyMuPDF
+try:
+    import pymupdf  # type: ignore  # PyMuPDF
+except ImportError:
+    pymupdf = None  # type: ignore
 from docx import Document as DocxDocument
 from pptx import Presentation
 
@@ -44,16 +47,26 @@ def extract_pdf(file_path: Path, user_settings: Any = None) -> list[ExtractedPag
     pages_by_num: dict[int, ExtractedPage] = {}
     scanned_page_nums: list[int] = []
 
-    with pymupdf.open(str(file_path)) as doc:
-        for idx, page in enumerate(doc, start=1):
-            raw = page.get_text("text") or ""
+    if pymupdf is not None:
+        with pymupdf.open(str(file_path)) as doc:
+            for idx, page in enumerate(doc, start=1):
+                raw = page.get_text("text") or ""
+                cleaned = clean_text(raw)
+                if len(cleaned) >= 25:
+                    heading = _detect_heading(cleaned, fallback=f"Page {idx}")
+                    pages_by_num[idx] = ExtractedPage(page_number=idx, heading=heading, text=cleaned)
+                elif len(page.get_images()) > 0:
+                    scanned_page_nums.append(idx)
+                elif cleaned:
+                    heading = _detect_heading(cleaned, fallback=f"Page {idx}")
+                    pages_by_num[idx] = ExtractedPage(page_number=idx, heading=heading, text=cleaned)
+    else:
+        from pypdf import PdfReader
+        reader = PdfReader(str(file_path))
+        for idx, page in enumerate(reader.pages, start=1):
+            raw = page.extract_text() or ""
             cleaned = clean_text(raw)
-            if len(cleaned) >= 25:
-                heading = _detect_heading(cleaned, fallback=f"Page {idx}")
-                pages_by_num[idx] = ExtractedPage(page_number=idx, heading=heading, text=cleaned)
-            elif len(page.get_images()) > 0:
-                scanned_page_nums.append(idx)
-            elif cleaned:
+            if cleaned:
                 heading = _detect_heading(cleaned, fallback=f"Page {idx}")
                 pages_by_num[idx] = ExtractedPage(page_number=idx, heading=heading, text=cleaned)
 

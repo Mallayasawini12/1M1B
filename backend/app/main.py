@@ -543,9 +543,13 @@ async def upload_document(
 
     if ext == "pdf":
         try:
-            import pymupdf
-            with pymupdf.open(str(dest_path)) as _pdoc:
-                doc.page_count = len(_pdoc)
+            try:
+                import pymupdf  # type: ignore
+                with pymupdf.open(str(dest_path)) as _pdoc:
+                    doc.page_count = len(_pdoc)
+            except ImportError:
+                from pypdf import PdfReader
+                doc.page_count = len(PdfReader(str(dest_path)).pages)
         except Exception:
             pass
 

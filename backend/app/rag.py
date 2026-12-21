@@ -5,10 +5,18 @@ import unicodedata
 from collections import Counter
 from pathlib import Path
 from typing import Any, Optional
+import zlib
 
-import faiss
-import numpy as np
-from sklearn.feature_extraction.text import HashingVectorizer
+try:
+    import faiss  # type: ignore
+    import numpy as np  # type: ignore
+    from sklearn.feature_extraction.text import HashingVectorizer  # type: ignore
+    _HAS_FAISS = True
+except ImportError:
+    faiss = None  # type: ignore
+    np = None  # type: ignore
+    HashingVectorizer = None  # type: ignore
+    _HAS_FAISS = False
 
 from app.config import VECTOR_DIR
 
@@ -89,20 +97,37 @@ class FaissRAGStore:
         self.index_path = self.persist_dir / "eduguide.faiss"
         self.meta_path = self.persist_dir / "metadata.json"
 
-        self.vectorizer = HashingVectorizer(
-            n_features=EMBEDDING_DIM,
-            ngram_range=(1, 2),
-            alternate_sign=False,
-            norm="l2",
-            lowercase=True,
-            stop_words="english",
-        )
-        self.index: faiss.IndexFlatIP = faiss.IndexFlatIP(EMBEDDING_DIM)
         self.metadata: list[dict[str, Any]] = []
+        self._sparse_vecs: list[dict[int, float]] = []
+
+        if _HAS_FAISS:
+            self.vectorizer = HashingVectorizer(
+                n_features=EMBEDDING_DIM,
+                ngram_range=(1, 2),
+                alternate_sign=False,
+                norm="l2",
+                lowercase=True,
+                stop_words="english",
+            )
+            self.index: Any = faiss.IndexFlatIP(EMBEDDING_DIM)
+        else:
+            self.vectorizer = None
+            self.index = None
         self._load()
 
+    def _pure_embed(self, text: str) -> dict[int, float]:
+        cleaned = (strip_boilerplate_headers(text) or text).lower()
+        toks = [t for t in re.findall(r"[a-z0-9]+", cleaned) if t not in _STOPWORDS and len(t) >= 2]
+        grams = list(toks) + [f"{toks[i]} {toks[i+1]}" for i in range(len(toks) - 1)]
+        counts: dict[int, float] = {}
+        for g in grams:
+            bucket = zlib.crc32(g.encode("utf-8")) % EMBEDDING_DIM
+            counts[bucket] = counts.get(bucket, 0.0) + 1.0
+        norm = math.sqrt(sum(v * v for v in counts.values())) or 1.0
+        return {k: v / norm for k, v in counts.items()}
+
     def _load(self) -> None:
-        if self.index_path.exists() and self.meta_path.exists():
+        if _HAS_FAISS and self.index_path.exists() and self.meta_path.exists():
             try:
                 self.index = faiss.read_index(str(self.index_path))
                 self.metadata = json.loads(self.meta_path.read_text(encoding="utf-8"))
@@ -112,12 +137,23 @@ class FaissRAGStore:
             except Exception:
                 self.index = faiss.IndexFlatIP(EMBEDDING_DIM)
                 self.metadata = []
+        elif not _HAS_FAISS and self.meta_path.exists():
+            try:
+                self.metadata = json.loads(self.meta_path.read_text(encoding="utf-8"))
+                self._sparse_vecs = [
+                    self._pure_embed(f"{m.get('heading', '')}. {m['content']}")
+                    for m in self.metadata
+                ]
+            except Exception:
+                self.metadata = []
+                self._sparse_vecs = []
 
     def _save(self) -> None:
-        faiss.write_index(self.index, str(self.index_path))
+        if _HAS_FAISS and self.index is not None:
+            faiss.write_index(self.index, str(self.index_path))
         self.meta_path.write_text(json.dumps(self.metadata, ensure_ascii=False), encoding="utf-8")
 
-    def _embed(self, texts: list[str]) -> np.ndarray:
+    def _embed(self, texts: list[str]) -> Any:
         if not texts:
             return np.empty((0, EMBEDDING_DIM), dtype="float32")
         cleaned = [strip_boilerplate_headers(t) or t for t in texts]
@@ -138,8 +174,11 @@ class FaissRAGStore:
         self.remove_document(document_id, persist=False)
 
         texts = [f"{c.get('heading', '')}. {c['content']}" for c in chunks]
-        vectors = self._embed(texts)
-        self.index.add(vectors)
+        if _HAS_FAISS:
+            vectors = self._embed(texts)
+            self.index.add(vectors)
+        else:
+            self._sparse_vecs.extend(self._pure_embed(t) for t in texts)
         for c in chunks:
             self.metadata.append(
                 {
@@ -159,11 +198,17 @@ class FaissRAGStore:
         if len(kept) == len(self.metadata):
             return
         self.metadata = kept
-        self.index = faiss.IndexFlatIP(EMBEDDING_DIM)
-        if kept:
-            texts = [f"{m.get('heading', '')}. {m['content']}" for m in kept]
-            vectors = self._embed(texts)
-            self.index.add(vectors)
+        if _HAS_FAISS:
+            self.index = faiss.IndexFlatIP(EMBEDDING_DIM)
+            if kept:
+                texts = [f"{m.get('heading', '')}. {m['content']}" for m in kept]
+                vectors = self._embed(texts)
+                self.index.add(vectors)
+        else:
+            self._sparse_vecs = [
+                self._pure_embed(f"{m.get('heading', '')}. {m['content']}")
+                for m in kept
+            ]
         if persist:
             self._save()
 
@@ -284,13 +329,23 @@ class FaissRAGStore:
         if len(uniq_q) >= 3 and corpus_coverage < 0.6:
             return []
 
-        # Dense FAISS search
-        q_vec = self._embed([query])
-        search_k = min(self.index.ntotal, max(top_k * 20, 80))
-        scores, indices = self.index.search(q_vec, search_k)
+        # Dense FAISS search (or pure-Python sparse cosine search when faiss is omitted)
+        if _HAS_FAISS and self.index is not None:
+            q_vec = self._embed([query])
+            search_k = min(self.index.ntotal, max(top_k * 20, 80))
+            scores_mat, indices_mat = self.index.search(q_vec, search_k)
+            paired = list(zip(scores_mat[0], indices_mat[0]))
+        else:
+            q_sparse = self._pure_embed(query)
+            scored: list[tuple[float, int]] = []
+            for idx, vec in enumerate(self._sparse_vecs):
+                dot = sum(q_sparse[b] * vec[b] for b in q_sparse if b in vec)
+                scored.append((dot, idx))
+            scored.sort(key=lambda x: x[0], reverse=True)
+            paired = scored[: max(top_k * 20, 80)]
 
         candidates: list[dict[str, Any]] = []
-        for raw_score, idx in zip(scores[0], indices[0]):
+        for raw_score, idx in paired:
             if idx < 0 or idx >= len(self.metadata):
                 continue
             meta = self.metadata[idx]
