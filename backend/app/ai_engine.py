@@ -1356,4 +1356,218 @@ def generate_mcq_quiz(
             }
         )
 
+    if len(questions) < min(3, num_questions):
+        code_questions = _generate_code_mcqs(doc_name, chunks, num_questions - len(questions), difficulty, start_idx=len(questions) + 1)
+        questions.extend(code_questions)
+
     return questions
+
+
+def _generate_code_mcqs(
+    doc_name: str,
+    chunks: list[dict[str, Any]],
+    num_questions: int,
+    difficulty: str,
+    start_idx: int = 1,
+) -> list[dict[str, Any]]:
+    """Generate meaningful comprehension MCQs when a document is primarily source code."""
+    if num_questions <= 0:
+        return []
+
+    # Reconstruct page-by-page deduplicated text (chunks may overlap)
+    page_lines: dict[int, list[str]] = {}
+    for c in chunks:
+        p = int(c.get("page_number") or 1)
+        bucket = page_lines.setdefault(p, [])
+        for raw_ln in (c.get("content") or "").splitlines():
+            ln = raw_ln.strip()
+            if not ln or re.match(r"^(?:page|slide)\s+\d+$", ln, re.IGNORECASE):
+                continue
+            if ln not in bucket[-12:]:
+                bucket.append(ln)
+
+    full_lines: list[tuple[int, str]] = []
+    for p in sorted(page_lines):
+        for ln in page_lines[p]:
+            full_lines.append((p, ln))
+
+    code_text = "\n".join(ln for _, ln in full_lines)
+    if not re.search(r"\b(?:def |class |import |for .+ in |while |elif |return )\b", code_text):
+        return []
+
+    rng = random.Random(hash(doc_name + difficulty + str(num_questions) + "code"))
+    candidates: list[dict[str, Any]] = []
+
+    # 1. Extract functions: def name(params):
+    func_defs: list[tuple[int, str, str]] = []
+    for p, ln in full_lines:
+        m = re.match(r"^def\s+([A-Za-z_]\w*)\s*\(([^)]*)\)\s*:", ln)
+        if m:
+            func_defs.append((p, m.group(1), m.group(2).strip()))
+
+    all_func_names = list(dict.fromkeys(f[1] for f in func_defs))
+    # Collect other identifiers for distractors if needed
+    all_idents = list(dict.fromkeys(re.findall(r"\b([a-z_][a-z0-9_]{3,24})\b", code_text)))
+
+    for p, fname, params in func_defs:
+        pool = [n for n in all_func_names if n != fname]
+        if len(pool) < 3:
+            pool.extend([i for i in all_idents if i != fname and i not in pool])
+        if len(pool) >= 3:
+            rng.shuffle(pool)
+            opts = [fname] + pool[:3]
+            if params:
+                q_text = f"Which function in {doc_name} accepts the parameter(s) `({params})`?"
+                exp = f"On p. {p} of {doc_name}, the function `{fname}({params})` is defined with those parameters."
+            else:
+                q_text = f"Which zero-argument function is defined in {doc_name} on Page {p}?"
+                exp = f"On p. {p} of {doc_name}, `def {fname}():` is defined without parameters."
+            candidates.append({
+                "question": q_text,
+                "options": opts,
+                "correct": fname,
+                "explanation": exp,
+                "topic": f"Function: {fname}",
+                "page": p,
+            })
+
+    # 2. Extract dictionary literals: dict_name = { "KEY": value, ... }
+    dict_matches = re.finditer(
+        r"([A-Za-z_]\w*)\s*=\s*\{([^}]{10,400})\}",
+        code_text,
+        re.MULTILINE,
+    )
+    for dm in dict_matches:
+        dname = dm.group(1)
+        body = dm.group(2)
+        pairs = re.findall(r'["\']([A-Za-z0-9_]+)["\']\s*:\s*(-?\d+|["\'][^"\']+["\'])', body)
+        if len(pairs) >= 4:
+            # Find page of dict_name
+            d_page = next((p for p, ln in full_lines if dname in ln), 1)
+            distinct_vals = list(dict.fromkeys(v for _, v in pairs))
+            if len(distinct_vals) >= 4:
+                for k, v in pairs[:3]:
+                    distractors = [val for val in distinct_vals if val != v]
+                    rng.shuffle(distractors)
+                    opts = [v] + distractors[:3]
+                    candidates.append({
+                        "question": f'In the `{dname}` mapping in {doc_name}, what value is assigned to `"{k}"`?',
+                        "options": opts,
+                        "correct": v,
+                        "explanation": f'From {doc_name} (p. {d_page}): in `{dname}`, `"{k}"` is mapped to `{v}`.',
+                        "topic": f"Mapping: {dname}",
+                        "page": d_page,
+                    })
+
+    # 3. Extract variable initializations (var = [] / {} / None / -1 / 0)
+    init_matches: list[tuple[int, str, str]] = []
+    init_types = {"[]": "An empty list (`[]`)", "{}": "An empty dictionary (`{}`)", "None": "`None`", "-1": "`-1`", "0": "`0`"}
+    for p, ln in full_lines:
+        m = re.match(r"^([a-z_][a-z0-9_]{2,24})\s*=\s*(\[\]|\{\}|None|-1|0)\s*$", ln)
+        if m and m.group(1) not in ("seq", "max_time"):
+            init_matches.append((p, m.group(1), m.group(2)))
+
+    for p, vname, vval in init_matches[:5]:
+        correct_label = init_types[vval]
+        other_labels = [lbl for k, lbl in init_types.items() if k != vval]
+        rng.shuffle(other_labels)
+        candidates.append({
+            "question": f"In {doc_name} (Page {p}), how is `{vname}` initialized before processing?",
+            "options": [correct_label] + other_labels[:3],
+            "correct": correct_label,
+            "explanation": f"From {doc_name} (p. {p}): `{vname} = {vval}` initializes `{vname}`.",
+            "topic": "Data Structures & State",
+            "page": p,
+        })
+
+    # 4. Extract tuple/set membership checks: if var in ("A", "B", ...)
+    for p, ln in full_lines:
+        m = re.search(r"([A-Za-z_]\w*(?:\[[^\]]+\])?)\s+in\s+\(([^)]{8,120})\)", ln)
+        if m:
+            lhs = m.group(1)
+            items = re.findall(r'["\']([^"\']+)["\']', m.group(2))
+            if len(items) >= 2:
+                # Find other string literals in code for distractors
+                other_lits = list(dict.fromkeys(
+                    s for s in re.findall(r'["\']([A-Z_]{2,20})["\']', code_text)
+                    if s not in items
+                ))
+                if len(other_lits) >= 3:
+                    correct_item = items[0]
+                    rng.shuffle(other_lits)
+                    candidates.append({
+                        "question": f"In {doc_name} (Page {p}), which value is checked in `{lhs} in (...)`?",
+                        "options": [correct_item] + other_lits[:3],
+                        "correct": correct_item,
+                        "explanation": f"From {doc_name} (p. {p}): `{ln}` checks against {', '.join(items)}.",
+                        "topic": "Control Flow",
+                        "page": p,
+                    })
+
+    # 5. Extract comment-annotated steps: # <comment> followed by a code line
+    for idx, (p, ln) in enumerate(full_lines[:-1]):
+        if ln.startswith("#"):
+            comment = ln.lstrip("# ").strip()
+            if 12 <= len(comment) <= 90:
+                next_ln = full_lines[idx + 1][1]
+                if next_ln and not next_ln.startswith("#") and len(next_ln) >= 8:
+                    other_code = [
+                        oln for _, oln in full_lines
+                        if oln != next_ln and not oln.startswith("#") and 10 <= len(oln) <= 75 and oln[:15] != next_ln[:15]
+                    ]
+                    other_code = list(dict.fromkeys(other_code))
+                    if len(other_code) >= 3 and len(next_ln) <= 75:
+                        rng.shuffle(other_code)
+                        candidates.append({
+                            "question": f'In {doc_name} (Page {p}), which line directly begins the step "{comment}"?',
+                            "options": [next_ln] + other_code[:3],
+                            "correct": next_ln,
+                            "explanation": f'From {doc_name} (p. {p}): under `# {comment}`, the code starts with `{next_ln}`.',
+                            "topic": comment,
+                            "page": p,
+                        })
+
+    # 6. Extract module imports
+    imports = []
+    for p, ln in full_lines:
+        m = re.match(r"^(?:import|from)\s+([A-Za-z_][\w.]*)", ln)
+        if m:
+            imports.append((p, m.group(1)))
+    std_libs = ["sys", "os", "math", "json", "collections", "heapq", "itertools", "re"]
+    for p, mod in imports[:2]:
+        distractors = [s for s in std_libs if s != mod]
+        rng.shuffle(distractors)
+        candidates.append({
+            "question": f"Which Python module is imported in {doc_name} (Page {p})?",
+            "options": [mod] + distractors[:3],
+            "correct": mod,
+            "explanation": f"From {doc_name} (p. {p}): `{mod}` is imported at the top of the script.",
+            "topic": "Imports & Setup",
+            "page": p,
+        })
+
+    # Deduplicate by question text, shuffle, and format
+    seen_q: set[str] = set()
+    unique_cands: list[dict[str, Any]] = []
+    for c in candidates:
+        qk = c["question"].lower()
+        if qk not in seen_q:
+            seen_q.add(qk)
+            unique_cands.append(c)
+
+    rng.shuffle(unique_cands)
+    out: list[dict[str, Any]] = []
+    for idx, item in enumerate(unique_cands[:num_questions], start=start_idx):
+        opts = list(item["options"])
+        rng.shuffle(opts)
+        out.append({
+            "id": f"mcq-{idx}",
+            "question": item["question"],
+            "options": opts,
+            "correct_index": opts.index(item["correct"]),
+            "explanation": item["explanation"],
+            "topic": item["topic"],
+            "difficulty": difficulty,
+            "page_reference": f"p. {item['page']}",
+        })
+    return out
