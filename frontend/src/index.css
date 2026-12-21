@@ -47,7 +47,7 @@
   }
 
   .surface-card {
-    @apply rounded-xl border border-slate-200/80 bg-white shadow-card transition-all duration-200 ease-out hover:shadow-cardHover animate-page-enter;
+    @apply rounded-xl border border-slate-200/80 bg-white shadow-card transition-all duration-200 ease-out hover:shadow-cardHover;
   }
 }
 
